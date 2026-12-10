@@ -41,6 +41,11 @@ import { normalizeShipStationRows } from './adapters/shipstation.js';
 import { canonicalOrderKey, parseShipDate, toCents } from './adapters/shippingCostReport.js';
 
 export const APS_MAP_SCHEMA = 'aps_map.v1';
+/** Order keys the Worker accepts (worker/src/apsMap.js validates the same pattern). The export also holds orders from
+ * other ShipStation stores whose numbers are not Shopify order numbers (e.g. a subscription store's S_<n>_O_<n>):
+ * such orders are held back from the upload and counted in meta.heldOrders, so one of them never makes the Worker
+ * refuse the whole file. Split shipments of a Shopify order keep its number and are handled as before. */
+export const APS_ORDER_KEY_RE = /^[0-9A-Z-]{1,24}$/;
 /** The saved export format and its exact columns (as ShipStation writes them; verified on the live export, Oct 7, 2026). */
 export const APS_EXPORT_FORMAT = 'SB GP APS mapping v2';
 export const APS_MAPPING_COLUMNS = Object.freeze(['ShipmentID', 'OrderNumber', 'ShipDate', 'SKU', 'Quantity', 'Voided', 'ServiceCode']);
@@ -188,8 +193,10 @@ export function buildApsMap(mappingRows, { window, scrRows = null, scrSource = n
       apsUnits: s.items.filter(i => isApsSku(i.sku)).reduce((t, i) => t + (i.quantity || 0), 0) });
   }
   const orders = [], needRows = [];
+  let heldOrders = 0;
   for (const [orderKey, list] of byOrder) {
     if (!list.some(s => s.cls === 'aps' || s.cls === 'mixed')) continue;            // no APS item shipped
+    if (!APS_ORDER_KEY_RE.test(orderKey)) { heldOrders++; continue; }                // not a Shopify order number: held, counted
     const n = c => list.filter(s => s.cls === c).length;
     const dates = list.map(s => s.shipDate).filter(Boolean).sort();
     const o = { orderKey, apsShipments: n('aps'), otherShipments: n('other'), mixedShipments: n('mixed'), noItemShipments: n('no_items'),
@@ -224,6 +231,7 @@ export function buildApsMap(mappingRows, { window, scrRows = null, scrSource = n
     meta: { schemaVersion: APS_MAP_SCHEMA, window: { from: window.from, to: window.to }, source: { template: APS_EXPORT_FORMAT, ...source },
             rows: (mappingRows || []).length, duplicateRows: duplicates, shipments: shipments.length, voidedShipments: voided,
             rowDisagreements: diagnostics.rowDisagreements.length, apsOrders: orders.length, byStatus, scrRowsAvailable: !!scr,
+            ...(heldOrders ? { heldOrders } : {}),
             ...(needRows.length ? { needRows } : {}),
             ...(scr && scrSource ? { scrSource: { sanitizedSha256: scrSource.sanitizedSha256, from: scrSource.from, to: scrSource.to } } : {}) },
     orders,

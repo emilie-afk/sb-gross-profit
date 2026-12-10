@@ -98,7 +98,7 @@ export function prepareExport(kind, text, { week, exportedAt, apsWindow = null, 
     // retained source (the caller reads them and prepares again with rowsFor). Not sent to the Worker.
     const { needRows = [], ...meta } = m.meta;
     return { path: KINDS[kind].path, payload: { meta, orders: m.orders }, needRows,
-             facts: { kind, rawSha256, sanitizedSha256: sha(text), rowCount: rows.length, window: apsWindow, apsOrders: m.orders.length,
+             facts: { kind, rawSha256, sanitizedSha256: sha(text), rowCount: rows.length, window: apsWindow, apsOrders: m.orders.length, heldOrders: m.meta.heldOrders || 0,
                       byStatus: m.meta.byStatus, duplicateRows: m.meta.duplicateRows, voidedShipments: m.meta.voidedShipments, scrRowsAvailable: m.meta.scrRowsAvailable, format } };
   }
   if (kind === 'shipstation_mapping_export') {

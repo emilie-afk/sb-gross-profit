@@ -116,7 +116,7 @@ else {
         if (job.status !== 'prepared') return { status: job.status, exitCode: job.exitCode };
         const up = await finishShipStationUpload(job.pending, { uploadImpl: ft.uploadImpl });
         const m = up.manifest || {};
-        return { status: up.status, window: `${apsWindow.from}..${apsWindow.to}`, exportMs: m.exportMs ?? null, apsOrders: m.apsOrders ?? null,
+        return { status: up.status, window: `${apsWindow.from}..${apsWindow.to}`, exportMs: m.exportMs ?? null, apsOrders: m.apsOrders ?? null, heldOrders: m.heldOrders ?? null,
                  byStatus: m.byStatus || null, sourceStatus: m.ingest?.sourceStatus || null };
       },
     } } : {}),
