@@ -157,3 +157,13 @@ test('split on one ship date (APS and other labels): the owning report versionâ€
   const ambiguous = { ...owner, rows: [{ service: 'X', cents: 800 }, { service: 'Y', cents: 700 }] };
   assert.equal(buildApsMap(same, { window: W, scrRows: scr2, rowsFor: () => ambiguous }).orders[0].pinReason, 'rows_unmatched');
 });
+
+test('mapping: an order key that is not a Shopify order number is held back and counted, never sent (the Worker would refuse the file)', () => {
+  const split = [...rows, R('S10', 'S_7000000001_O_7000000002', 'AS-TILL-1', 1), R('S11', 'S_7000000003_O_7000000002', 'K2ZP0702', 1)];
+  const m = buildApsMap(split, { window: W, scrRows: scr });
+  assert.equal(m.meta.heldOrders, 1);
+  assert.ok(m.orders.every(o => /^[0-9A-Z-]{1,24}$/.test(o.orderKey)), 'every sent key passes the Worker check');
+  assert.deepEqual(m.orders.map(o => o.orderKey).sort(), ['1001', '1002', '1003', '1004', '1005'], 'the other orders are unchanged');
+  assert.equal(m.meta.apsOrders, 5);
+  assert.equal(buildApsMap(rows, { window: W }).meta.heldOrders, undefined, 'no field when nothing is held');
+});
