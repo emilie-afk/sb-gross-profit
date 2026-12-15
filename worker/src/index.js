@@ -14,6 +14,7 @@
  *   /v1/gate/*              X-Gate-Secret       site-password gate: sign-in attempts, gate-session revocations (gate.js)
  *   reader                  X-Dashboard-Reader-Secret + X-Gate-Session, attached by the dashboard proxy only
  *   /v1/reporting/weeks     X-Reporting-Secret  Marketing Dashboard server: published weekly totals only (reporting.js)
+ *   /api/readonly/v1/*      Bearer READONLY_API_TOKEN  management dashboard server: published weeks only, GET only (readonly.js)
  *
  * The Worker never returns a secret, a D1 credential or customer data.
  */
@@ -42,6 +43,7 @@ import { getWeekStatus, verificationStatuses, postSignInEvent } from './weekStat
 import { uploadApsMap, apsMapCoverage, apsForWeek } from './apsMap.js';
 import { beginGateAttempt, gateAttemptSucceeded, revokeGateSession, gateSessionRevoked } from './gate.js';
 import { reportingWeeks } from './reporting.js';
+import { readonlyHandler, isReadonlyPath } from './readonly.js';
 import { setPrivateRules, hasPrivateRules } from '../../shared/privateRules.js';
 
 /* global __GP_PRIVATE_RULES__ */
@@ -79,6 +81,9 @@ async function route(request, env) {
     if ((g = p.match(/^\/v1\/gate\/revocations\/(gat_[0-9a-f]{32})$/)) && m === 'GET') return gateSessionRevoked(env, g[1]);
     throw new ApiError(404, 'not_found', 'No such route');
   }
+
+  // ── Read-only API (management dashboard server; its own bearer credential, published weeks, GET only) ──
+  if (isReadonlyPath(p)) return readonlyHandler(request, env);
 
   // ── Reporting (Marketing Dashboard server; its own credential, published totals only) ──
   if (p.startsWith('/v1/reporting/')) {
@@ -236,7 +241,9 @@ async function refuseWhenDeferred(env) {
 
 export default {
   async fetch(request, env, ctx) {
-    if (request.method === 'OPTIONS') return preflight(request, env);
+    // The read-only API is server-to-server: no CORS preflight and no CORS headers on its answers.
+    const readonlyCall = isReadonlyPath(new URL(request.url).pathname.replace(/\/+$/, ''));
+    if (request.method === 'OPTIONS' && !readonlyCall) return preflight(request, env);
     ensurePrivateRules(env);
     // Every request's D1 use is metered (rows read / written, as D1 bills them) and added to the day's total.
     const meter = newMeter(), scope = backgroundScope(new URL(request.url).pathname);
@@ -248,7 +255,7 @@ export default {
       const rec = recordUsage(env.DB, scope, meter).catch(() => {});
       if (ctx?.waitUntil) ctx.waitUntil(rec); else await rec;
     }
-    return withCors(response, request, env);
+    return readonlyCall ? response : withCors(response, request, env);
   },
   /**
    * C7 Cron entry. No cron trigger is configured in wrangler.toml, and the tick

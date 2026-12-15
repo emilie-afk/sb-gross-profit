@@ -87,6 +87,8 @@ function assertConfigured(env) {
   for (const r of [env.REPORTING_SECRET, env.REPORTING_SECRET_NEXT]) {
     if (r && others.includes(r)) throw new ApiError(500, 'misconfigured', 'REPORTING_SECRET must differ from every other secret');
   }
+  // READONLY_API_TOKEN is deliberately not checked here: no route in this file accepts it, and a collision with another
+  // secret switches off only the read-only API (readonly.js answers 503), never the routes below.
 }
 
 const CLASSES = {
