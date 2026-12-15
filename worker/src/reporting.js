@@ -119,7 +119,12 @@ async function vendorDayTotals(db, ids) {
 }
 
 export async function reportingWeeks(request, env) {
-  const url = new URL(request.url);
+  const out = await reportingWeeksData(new URL(request.url), env);
+  return json(out, 200, { 'Cache-Control': 'no-store' });
+}
+
+/** The published weekly records as data (shared by /v1/reporting/weeks and the read-only API). */
+export async function reportingWeeksData(url, env) {
   for (const k of url.searchParams.keys()) if (!['from', 'to', 'cursor', 'limit'].includes(k)) throw new ApiError(400, 'bad_query', `Unknown parameter ${k}`);
   const from = url.searchParams.get('from') || '0000-01-01';
   const to = url.searchParams.get('to') || '9999-12-31';
@@ -169,8 +174,8 @@ export async function reportingWeeks(request, env) {
         .map(d => ({ ...d, vendors: vendorDays.get(r.snapshot_id)?.get(d.date) || [] })),
     };
   });
-  return json({
+  return {
     ok: true, schema_version: REPORTING_SCHEMA_VERSION, source: 'sb-gross-profit', status_filter: 'published',
     weeks, next_cursor: rows.length > limit ? page[page.length - 1].week_start : null,
-  }, 200, { 'Cache-Control': 'no-store' });
+  };
 }
